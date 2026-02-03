@@ -15,8 +15,9 @@ local config = {
   cmd = 'codex',
   model = nil, -- Default to the latest model
   autoinstall = true,
-  panel     = false,   -- if true, open Codex in a side-panel instead of floating window
-  use_buffer = false,  -- if true, capture Codex stdout into a normal buffer instead of a terminal
+  panel     = false,      -- if true, open Codex in a panel instead of floating window
+  layout    = 'vertical', -- 'vertical' or 'horizontal' (only applies when panel = true)
+  use_buffer = false,     -- if true, capture Codex stdout into a normal buffer instead of a terminal
 }
 
 function M.setup(user_config)
@@ -100,6 +101,35 @@ local function open_panel()
   state.win = win
 end
 
+--- Open Codex in a horizontal split at the bottom
+local function open_horizontal_split()
+  -- Create a horizontal split at the bottom and show the buffer
+  vim.cmd('rightbelow split')
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(win, state.buf)
+  -- Adjust height according to config (percentage of total lines)
+  local height = math.floor(vim.o.lines * config.height)
+  vim.api.nvim_win_set_height(win, height)
+  state.win = win
+end
+
+--- Open the window based on the configured panel and layout settings
+local function open_based_on_config()
+  if config.panel then
+    -- Panel mode: check layout to decide between vertical and horizontal
+    local layout = config.layout or 'vertical'
+    if layout == 'horizontal' then
+      open_horizontal_split()
+    else
+      -- Default to vertical split for backward compatibility
+      open_panel()
+    end
+  else
+    -- Floating window mode
+    open_window()
+  end
+end
+
 function M.open()
   local function create_clean_buf()
     local buf = vim.api.nvim_create_buf(false, false)
@@ -142,7 +172,7 @@ function M.open()
             'You can install manually with:',
             '  npm install -g @openai/codex',
           })
-          if config.panel then open_panel() else open_window() end
+          open_based_on_config()
         end
       end)
       return
@@ -159,7 +189,7 @@ function M.open()
         '',
         'Or enable autoinstall in setup: require("codex").setup{ autoinstall = true }',
       })
-      if config.panel then open_panel() else open_window() end
+      open_based_on_config()
       return
     end
   end
@@ -172,7 +202,7 @@ function M.open()
     state.buf = create_clean_buf()
   end
 
-  if config.panel then open_panel() else open_window() end
+  open_based_on_config()
 
   if not state.job then
     -- assemble command
