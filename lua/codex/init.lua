@@ -17,6 +17,7 @@ local config = {
   autoinstall = true,
   panel     = false,   -- if true, open Codex in a side-panel instead of floating window
   use_buffer = false,  -- if true, capture Codex stdout into a normal buffer instead of a terminal
+  panel_cmd = 'vertical rightbelow vsplit', -- Command to use to create the panel or empty string to use the current window.
 }
 
 function M.setup(user_config)
@@ -88,16 +89,52 @@ local function open_window()
   })
 end
 
---- Open Codex in a side-panel (vertical split) instead of floating window
+--- Open Codex in a panel instead of floating window
 local function open_panel()
-  -- Create a vertical split on the right and show the buffer
-  vim.cmd('vertical rightbelow vsplit')
+  -- Create a window if needed and show the buffer
+  if config.panel_cmd ~= '' then
+    vim.cmd(config.panel_cmd)
+  end
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, state.buf)
   -- Adjust width according to config (percentage of total columns)
-  local width = math.floor(vim.o.columns * config.width)
-  vim.api.nvim_win_set_width(win, width)
+  if config.width > 0 then
+    local width = math.floor(vim.o.columns * config.width)
+    vim.api.nvim_win_set_width(win, width)
+  end
   state.win = win
+end
+
+local function is_valid_buf(buf)
+  return type(buf) == 'number' and vim.api.nvim_buf_is_valid(buf)
+end
+
+local function win_get_buf(win)
+  if type(win) ~= 'number' or not vim.api.nvim_win_is_valid(win) then
+    return nil
+  end
+
+  local ok, buf = pcall(vim.api.nvim_win_get_buf, win)
+  if ok then
+    return buf
+  end
+end
+
+local function refresh_window_state()
+  if not is_valid_buf(state.buf) then
+    state.win = nil
+    return
+  end
+
+  local current_win = vim.api.nvim_get_current_win()
+  if win_get_buf(current_win) == state.buf then
+    state.win = current_win
+    return
+  end
+
+  if win_get_buf(state.win) ~= state.buf then
+    state.win = nil
+  end
 end
 
 function M.open()
@@ -164,11 +201,7 @@ function M.open()
     end
   end
 
-  local function is_buf_reusable(buf)
-    return type(buf) == 'number' and vim.api.nvim_buf_is_valid(buf)
-  end
-
-  if not is_buf_reusable(state.buf) then
+  if not is_valid_buf(state.buf) then
     state.buf = create_clean_buf()
   end
 
@@ -230,6 +263,8 @@ function M.close()
 end
 
 function M.toggle()
+  refresh_window_state()
+
   if state.win and vim.api.nvim_win_is_valid(state.win) then
     M.close()
   else
